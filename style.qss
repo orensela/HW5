@@ -1,0 +1,42 @@
+QWidget {
+    background-color: #f4f6f9;
+    font-family: Arial, sans-serif;
+    font-size: 13px;
+    color: #222222;
+}
+
+QPushButton {
+    background-color: #2b6cb0;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    padding: 8px 14px;
+    font-weight: bold;
+}
+
+QPushButton:hover {
+    background-color: #2c5282;
+}
+
+QPushButton:checked {
+    background-color: #c53030;
+}
+
+QPushButton:checked:hover {
+    background-color: #9b2c2c;
+}
+
+QDoubleSpinBox, QComboBox {
+    background-color: white;
+    border: 1px solid #cbd5e0;
+    border-radius: 5px;
+    padding: 4px 8px;
+}
+
+QLabel#tempDisplay {
+    background-color: white;
+    border: 1px solid #cbd5e0;
+    border-radius: 5px;
+    padding: 4px 8px;
+    font-weight: bold;
+}
