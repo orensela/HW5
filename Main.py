@@ -4,10 +4,11 @@ from PySide6.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
     QPushButton, QLabel, QSlider, QDoubleSpinBox, QFrame, QComboBox
 )
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QPixmap, QPainter, QColor, QFont
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
+from Body import Body
 
 
 class AboutWindow(QWidget):
@@ -126,6 +127,17 @@ class HeatTransfer(QWidget):
         self.graph_window = GraphWindow(self)
         self.about_window = AboutWindow()
 
+        self.body1 = None
+        self.body2 = None
+        self.dt = 0.1
+        self.current_time = 0.0
+        self.time_history = []
+        self.body1_temp_history = []
+        self.body2_temp_history = []
+
+        self.timer = QTimer()
+        self.timer.timeout.connect(self.timer_method)
+
         self.setupUI()
         self.load_stylesheet()
 
@@ -142,13 +154,13 @@ class HeatTransfer(QWidget):
         main_layout = QVBoxLayout()
         main_layout.setSpacing(15)
 
-        # Top visual area: sliders + bodies + conductivity bar
         visual_layout = QHBoxLayout()
         visual_layout.setSpacing(10)
 
         self.left_slider = QSlider(Qt.Vertical)
         self.left_slider.setRange(0, 200)
         self.left_slider.setValue(200)
+        self.left_slider.valueChanged.connect(self.left_temperature_changed)
         visual_layout.addWidget(self.left_slider)
 
         self.left_body_frame = QFrame()
@@ -158,7 +170,6 @@ class HeatTransfer(QWidget):
         )
         visual_layout.addWidget(self.left_body_frame)
 
-        # Center conductivity section
         center_visual = QVBoxLayout()
         center_visual.setAlignment(Qt.AlignCenter)
 
@@ -191,15 +202,14 @@ class HeatTransfer(QWidget):
         self.right_slider = QSlider(Qt.Vertical)
         self.right_slider.setRange(0, 200)
         self.right_slider.setValue(0)
+        self.right_slider.valueChanged.connect(self.right_temperature_changed)
         visual_layout.addWidget(self.right_slider)
 
         main_layout.addLayout(visual_layout)
 
-        # Bottom controls area: Left body inputs | Center buttons | Right body inputs
         bottom_layout = QHBoxLayout()
         bottom_layout.setSpacing(20)
 
-        # Left body controls
         left_grid = QGridLayout()
         self.left_temp_label = QLabel("200.0 °C")
         self.left_temp_label.setObjectName("tempDisplay")
@@ -223,7 +233,6 @@ class HeatTransfer(QWidget):
         left_grid.addWidget(self.left_hcap_spin, 2, 1)
         bottom_layout.addLayout(left_grid)
 
-        # Center action buttons
         buttons_layout = QVBoxLayout()
         buttons_layout.setAlignment(Qt.AlignCenter)
         buttons_layout.setSpacing(10)
@@ -231,6 +240,7 @@ class HeatTransfer(QWidget):
         self.start_stop_btn = QPushButton("Start")
         self.start_stop_btn.setCheckable(True)
         self.start_stop_btn.setMinimumWidth(130)
+        self.start_stop_btn.clicked.connect(self.start_stop_button_method)
 
         self.graphs_btn = QPushButton("Graphs")
         self.graphs_btn.setMinimumWidth(130)
@@ -245,7 +255,6 @@ class HeatTransfer(QWidget):
         buttons_layout.addWidget(self.about_btn)
         bottom_layout.addLayout(buttons_layout)
 
-        # Right body controls
         right_grid = QGridLayout()
         self.right_temp_label = QLabel("0.0 °C")
         self.right_temp_label.setObjectName("tempDisplay")
@@ -271,6 +280,79 @@ class HeatTransfer(QWidget):
 
         main_layout.addLayout(bottom_layout)
         self.setLayout(main_layout)
+
+    def left_temperature_changed(self):
+        temp = self.left_slider.value()
+        self.left_temp_label.setText(f"{temp:.1f} °C")
+        red = int(temp * 255 / 200)
+        self.left_body_frame.setStyleSheet(
+            f"background-color: rgb({red}, 0, 0); border-radius: 6px; border: 1px solid #333;"
+        )
+
+    def right_temperature_changed(self):
+        temp = self.right_slider.value()
+        self.right_temp_label.setText(f"{temp:.1f} °C")
+        red = int(temp * 255 / 200)
+        self.right_body_frame.setStyleSheet(
+            f"background-color: rgb({red}, 0, 0); border-radius: 6px; border: 1px solid #333;"
+        )
+
+    def start_stop_button_method(self):
+        if self.start_stop_btn.isChecked():
+            self.start_stop_btn.setText("Stop")
+            self.body1 = Body(
+                self.left_mass_spin.value(),
+                self.left_hcap_spin.value(),
+                float(self.left_slider.value())
+            )
+            self.body2 = Body(
+                self.right_mass_spin.value(),
+                self.right_hcap_spin.value(),
+                float(self.right_slider.value())
+            )
+
+            self.current_time = 0.0
+            self.time_history = [self.current_time]
+            self.body1_temp_history = [self.body1.temperature]
+            self.body2_temp_history = [self.body2.temperature]
+
+            self.timer.start(100)
+        else:
+            self.start_stop_btn.setText("Start")
+            self.timer.stop()
+
+    def timer_method(self):
+        sigma = self.conductivity_spin.value()
+        t1 = self.body1.temperature
+        t2 = self.body2.temperature
+
+        i1 = sigma * (t2 - t1)
+        i2 = sigma * (t1 - t2)
+
+        dq1 = i1 * self.dt
+        dq2 = i2 * self.dt
+
+        new_t1 = self.body1.add_heat(dq1)
+        new_t2 = self.body2.add_heat(dq2)
+
+        self.current_time += self.dt
+        self.time_history.append(self.current_time)
+        self.body1_temp_history.append(new_t1)
+        self.body2_temp_history.append(new_t2)
+
+        self.left_slider.setValue(int(round(new_t1)))
+        self.left_temp_label.setText(f"{new_t1:.1f} °C")
+        red1 = int(new_t1 * 255 / 200)
+        self.left_body_frame.setStyleSheet(
+            f"background-color: rgb({red1}, 0, 0); border-radius: 6px; border: 1px solid #333;"
+        )
+
+        self.right_slider.setValue(int(round(new_t2)))
+        self.right_temp_label.setText(f"{new_t2:.1f} °C")
+        red2 = int(new_t2 * 255 / 200)
+        self.right_body_frame.setStyleSheet(
+            f"background-color: rgb({red2}, 0, 0); border-radius: 6px; border: 1px solid #333;"
+        )
 
     def open_graph_window(self):
         self.graph_window.show()
