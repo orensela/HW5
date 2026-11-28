@@ -1,5 +1,6 @@
 import sys
 import os
+import subprocess
 from PySide6.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
     QPushButton, QLabel, QSlider, QDoubleSpinBox, QFrame, QComboBox
@@ -92,10 +93,7 @@ class GraphWindow(QWidget):
         self.figure = Figure()
         self.canvas = FigureCanvasQTAgg(self.figure)
         self.ax = self.figure.add_subplot(111)
-        self.ax.set_xlabel("Time (s)")
-        self.ax.set_ylabel("Temperature (°C)")
-        self.ax.spines["top"].set_visible(False)
-        self.ax.spines["right"].set_visible(False)
+        self.style_axes()
         layout.addWidget(self.canvas, stretch=3)
 
         controls_layout = QVBoxLayout()
@@ -106,8 +104,13 @@ class GraphWindow(QWidget):
         self.body_combo.addItems(["Body 1", "Body 2"])
 
         self.draw_btn = QPushButton("Draw")
+        self.draw_btn.clicked.connect(self.draw_graph)
+
         self.clear_btn = QPushButton("Clear")
+        self.clear_btn.clicked.connect(self.clear_graph)
+
         self.export_btn = QPushButton("Export to CSV")
+        self.export_btn.clicked.connect(self.export_csv)
 
         controls_layout.addWidget(self.body_combo)
         controls_layout.addWidget(self.draw_btn)
@@ -116,6 +119,49 @@ class GraphWindow(QWidget):
 
         layout.addLayout(controls_layout, stretch=1)
         self.setLayout(layout)
+
+    def style_axes(self):
+        self.ax.set_xlabel("Time (s)")
+        self.ax.set_ylabel("Temperature (°C)")
+        self.ax.spines["top"].set_visible(False)
+        self.ax.spines["right"].set_visible(False)
+
+    def draw_graph(self):
+        times = self.main_window.time_history
+        if not times:
+            return
+
+        selected = self.body_combo.currentText()
+        if selected == "Body 1":
+            self.ax.plot(times, self.main_window.body1_temp_history, color="red", label="Body 1")
+        else:
+            self.ax.plot(times, self.main_window.body2_temp_history, color="blue", label="Body 2")
+
+        self.ax.legend()
+        self.canvas.draw()
+
+    def clear_graph(self):
+        self.ax.clear()
+        self.style_axes()
+        self.canvas.draw()
+
+    def export_csv(self):
+        times = self.main_window.time_history
+        t1_list = self.main_window.body1_temp_history
+        t2_list = self.main_window.body2_temp_history
+        if not times:
+            return
+
+        file_path = os.path.join(os.path.dirname(__file__), "heat_transfer_data.csv")
+        with open(file_path, "w", encoding="utf-8") as f:
+            f.write("Time (s),Body 1 Temp (C),Body 2 Temp (C)\n")
+            for i in range(len(times)):
+                f.write(f"{times[i]:.2f},{t1_list[i]:.2f},{t2_list[i]:.2f}\n")
+
+        if sys.platform == "darwin":
+            subprocess.run(["open", file_path])
+        elif sys.platform == "win32":
+            os.startfile(file_path)
 
 
 class HeatTransfer(QWidget):
