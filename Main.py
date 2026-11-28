@@ -3,7 +3,7 @@ import os
 import subprocess
 from PySide6.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
-    QPushButton, QLabel, QSlider, QDoubleSpinBox, QFrame, QComboBox
+    QPushButton, QLabel, QSlider, QDoubleSpinBox, QFrame, QComboBox, QCheckBox
 )
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QPixmap, QPainter, QColor, QFont
@@ -168,7 +168,7 @@ class HeatTransfer(QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Heat Transfer")
-        self.resize(760, 480)
+        self.resize(780, 520)
 
         self.graph_window = GraphWindow(self)
         self.about_window = AboutWindow()
@@ -271,34 +271,49 @@ class HeatTransfer(QWidget):
         self.left_hcap_spin.setValue(0.40)
         self.left_hcap_spin.setSuffix(" J/kg°C")
 
+        self.left_material_combo = QComboBox()
+        self.left_material_combo.addItems(["Custom", "Copper", "Iron", "Aluminum", "Water"])
+        self.left_material_combo.currentTextChanged.connect(self.left_material_changed)
+
         left_grid.addWidget(QLabel("Temp:"), 0, 0)
         left_grid.addWidget(self.left_temp_label, 0, 1)
         left_grid.addWidget(QLabel("Mass:"), 1, 0)
         left_grid.addWidget(self.left_mass_spin, 1, 1)
         left_grid.addWidget(QLabel("H. Cap.:"), 2, 0)
         left_grid.addWidget(self.left_hcap_spin, 2, 1)
+        left_grid.addWidget(QLabel("Material:"), 3, 0)
+        left_grid.addWidget(self.left_material_combo, 3, 1)
         bottom_layout.addLayout(left_grid)
 
         buttons_layout = QVBoxLayout()
         buttons_layout.setAlignment(Qt.AlignCenter)
-        buttons_layout.setSpacing(10)
+        buttons_layout.setSpacing(8)
 
         self.start_stop_btn = QPushButton("Start")
         self.start_stop_btn.setCheckable(True)
-        self.start_stop_btn.setMinimumWidth(130)
+        self.start_stop_btn.setMinimumWidth(140)
         self.start_stop_btn.clicked.connect(self.start_stop_button_method)
 
         self.graphs_btn = QPushButton("Graphs")
-        self.graphs_btn.setMinimumWidth(130)
+        self.graphs_btn.setMinimumWidth(140)
         self.graphs_btn.clicked.connect(self.open_graph_window)
 
         self.about_btn = QPushButton("About")
-        self.about_btn.setMinimumWidth(130)
+        self.about_btn.setMinimumWidth(140)
         self.about_btn.clicked.connect(self.open_about_window)
+
+        self.auto_stop_checkbox = QCheckBox("Auto-stop at equilibrium")
+        self.auto_stop_checkbox.setChecked(True)
+
+        self.status_label = QLabel("")
+        self.status_label.setAlignment(Qt.AlignCenter)
+        self.status_label.setStyleSheet("color: #2f855a; font-weight: bold;")
 
         buttons_layout.addWidget(self.start_stop_btn)
         buttons_layout.addWidget(self.graphs_btn)
         buttons_layout.addWidget(self.about_btn)
+        buttons_layout.addWidget(self.auto_stop_checkbox)
+        buttons_layout.addWidget(self.status_label)
         bottom_layout.addLayout(buttons_layout)
 
         right_grid = QGridLayout()
@@ -316,16 +331,51 @@ class HeatTransfer(QWidget):
         self.right_hcap_spin.setValue(0.40)
         self.right_hcap_spin.setSuffix(" J/kg°C")
 
+        self.right_material_combo = QComboBox()
+        self.right_material_combo.addItems(["Custom", "Copper", "Iron", "Aluminum", "Water"])
+        self.right_material_combo.currentTextChanged.connect(self.right_material_changed)
+
         right_grid.addWidget(self.right_temp_label, 0, 0)
         right_grid.addWidget(QLabel("Temp:"), 0, 1)
         right_grid.addWidget(self.right_mass_spin, 1, 0)
         right_grid.addWidget(QLabel("Mass:"), 1, 1)
         right_grid.addWidget(self.right_hcap_spin, 2, 0)
         right_grid.addWidget(QLabel("H. Cap.:"), 2, 1)
+        right_grid.addWidget(self.right_material_combo, 3, 0)
+        right_grid.addWidget(QLabel("Material:"), 3, 1)
         bottom_layout.addLayout(right_grid)
 
         main_layout.addLayout(bottom_layout)
         self.setLayout(main_layout)
+
+    def left_material_changed(self, material):
+        if material == "Copper":
+            self.left_hcap_spin.setValue(0.39)
+        elif material == "Iron":
+            self.left_hcap_spin.setValue(0.45)
+        elif material == "Aluminum":
+            self.left_hcap_spin.setValue(0.90)
+        elif material == "Water":
+            self.left_hcap_spin.setValue(4.18)
+
+    def right_material_changed(self, material):
+        if material == "Copper":
+            self.right_hcap_spin.setValue(0.39)
+        elif material == "Iron":
+            self.right_hcap_spin.setValue(0.45)
+        elif material == "Aluminum":
+            self.right_hcap_spin.setValue(0.90)
+        elif material == "Water":
+            self.right_hcap_spin.setValue(4.18)
+
+    def set_inputs_enabled(self, enabled):
+        self.left_mass_spin.setEnabled(enabled)
+        self.left_hcap_spin.setEnabled(enabled)
+        self.left_material_combo.setEnabled(enabled)
+        self.right_mass_spin.setEnabled(enabled)
+        self.right_hcap_spin.setEnabled(enabled)
+        self.right_material_combo.setEnabled(enabled)
+        self.conductivity_spin.setEnabled(enabled)
 
     def left_temperature_changed(self):
         temp = self.left_slider.value()
@@ -346,6 +396,9 @@ class HeatTransfer(QWidget):
     def start_stop_button_method(self):
         if self.start_stop_btn.isChecked():
             self.start_stop_btn.setText("Stop")
+            self.status_label.setText("")
+            self.set_inputs_enabled(False)
+
             self.body1 = Body(
                 self.left_mass_spin.value(),
                 self.left_hcap_spin.value(),
@@ -365,6 +418,7 @@ class HeatTransfer(QWidget):
             self.timer.start(100)
         else:
             self.start_stop_btn.setText("Start")
+            self.set_inputs_enabled(True)
             self.timer.stop()
 
     def timer_method(self):
@@ -399,6 +453,13 @@ class HeatTransfer(QWidget):
         self.right_body_frame.setStyleSheet(
             f"background-color: rgb({red2}, 0, 0); border-radius: 6px; border: 1px solid #333;"
         )
+
+        if self.auto_stop_checkbox.isChecked() and abs(new_t1 - new_t2) < 0.1:
+            self.timer.stop()
+            self.start_stop_btn.setChecked(False)
+            self.start_stop_btn.setText("Start")
+            self.set_inputs_enabled(True)
+            self.status_label.setText("Equilibrium reached!")
 
     def open_graph_window(self):
         self.graph_window.show()
